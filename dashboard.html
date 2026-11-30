@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Dashboard — PaySim</title>
+  <link rel="stylesheet" href="/static/style.css"/>
+</head>
+<body>
+
+<!-- ═══════════ NAVBAR ═══════════ -->
+<nav class="navbar">
+  <div class="nav-logo">PAY<span>SIM</span></div>
+  <div class="nav-links">
+    <a href="/">          🏧 ATM Terminal</a>
+    <a href="/dashboard" class="active">📊 Dashboard</a>
+    <a href="/history">  📋 History</a>
+  </div>
+</nav>
+
+<div class="container">
+
+  <!-- Page Title -->
+  <div class="page-title">
+    📊 Dashboard
+    <span>— Transaction Overview</span>
+  </div>
+
+  <!-- ═══ STATS CARDS ═══ -->
+  <div class="stats-grid">
+    <div class="stat-card blue">
+      <div class="stat-num">{{ total_txn }}</div>
+      <div class="stat-label">Total Transactions</div>
+    </div>
+    <div class="stat-card green">
+      <div class="stat-num">{{ approved }}</div>
+      <div class="stat-label">✅ Approved</div>
+    </div>
+    <div class="stat-card red">
+      <div class="stat-num">{{ declined }}</div>
+      <div class="stat-label">❌ Declined</div>
+    </div>
+    <div class="stat-card yellow">
+      <div class="stat-num">
+        ₹{{ "{:,}".format(total_amount) }}
+      </div>
+      <div class="stat-label">💰 Total Volume</div>
+    </div>
+  </div>
+
+  <!-- ═══ REFERENCE CARDS ═══ -->
+  <div class="ref-grid">
+
+    <!-- MTI Reference -->
+    <div class="ref-card">
+      <div class="ref-title">📡 MTI Reference</div>
+      {% for mti, desc in [
+        ('0200','Financial Request'),
+        ('0210','Financial Response'),
+        ('0400','Reversal Request'),
+        ('0410','Reversal Response'),
+        ('0800','Network Mgmt Request'),
+        ('0810','Network Mgmt Response')
+      ] %}
+      <div class="ref-row">
+        <span class="ref-code yellow">{{ mti }}</span>
+        <span class="ref-desc">{{ desc }}</span>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Processing Code Reference -->
+    <div class="ref-card">
+      <div class="ref-title">🔢 Processing Codes</div>
+      {% for code, desc in [
+        ('000000','Purchase / Payment'),
+        ('010000','Cash Withdrawal'),
+        ('310000','Balance Inquiry'),
+        ('400000','Reversal'),
+        ('200000','Credit / Refund'),
+        ('280000','Fund Transfer')
+      ] %}
+      <div class="ref-row">
+        <span class="ref-code blue">{{ code }}</span>
+        <span class="ref-desc">{{ desc }}</span>
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Response Code Reference -->
+    <div class="ref-card">
+      <div class="ref-title">📋 Response Codes</div>
+      {% for code, desc, color in [
+        ('00','Approved','green'),
+        ('05','Do Not Honor','red'),
+        ('14','Invalid Card','red'),
+        ('51','Insufficient Funds','yellow'),
+        ('54','Expired Card','orange'),
+        ('55','Wrong PIN','red'),
+        ('91','Issuer Unavailable','gray'),
+        ('96','System Error','red')
+      ] %}
+      <div class="ref-row">
+        <span class="ref-code {{ color }}">{{ code }}</span>
+        <span class="ref-desc">{{ desc }}</span>
+      </div>
+      {% endfor %}
+    </div>
+
+  </div>
+
+  <!-- ═══ RECENT TRANSACTIONS ═══ -->
+  <div class="page-title" style="font-size:1rem;margin-top:24px;">
+    🕐 Recent Transactions
+    <span>— Last 10</span>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Trace No</th>
+          <th>Card</th>
+          <th>MTI</th>
+          <th>Proc Code</th>
+          <th>Amount</th>
+          <th>Terminal</th>
+          <th>Response</th>
+          <th>Date / Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% if transactions %}
+          {% for t in transactions %}
+          <tr>
+            <td class="yellow">{{ t.trace }}</td>
+            <td>****{{ t.card[-4:] }}</td>
+            <td class="blue">{{ t.mti }}</td>
+            <td class="gray">{{ t.proc }}</td>
+            <td>₹{{ "{:,}".format(t.amount) }}</td>
+            <td>{{ t.terminal }}</td>
+            <td>
+              <span class="badge
+                {{ 'approved' if t.code == '00' else 'declined' }}">
+                {{ t.code }} — {{ t.msg }}
+              </span>
+            </td>
+            <td class="gray">{{ t.date }}</td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="8" class="no-data">
+              No transactions yet —
+              Go to ATM Terminal to process one!
+            </td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ═══ ISO 8583 FIELD GUIDE ═══ -->
+  <div class="page-title"
+    style="font-size:1rem;margin-top:24px;">
+    📖 ISO 8583 Data Elements Guide
+    <span>— Key Fields</span>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>DE</th>
+          <th>Field Name</th>
+          <th>Format</th>
+          <th>Length</th>
+          <th>Example</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for de,name,fmt,length,example in [
+          ('DE-2', 'Primary Account Number (PAN)',
+           'Numeric','13-19','4111111111111111'),
+          ('DE-3', 'Processing Code',
+           'Numeric','6','000000'),
+          ('DE-4', 'Transaction Amount',
+           'Numeric','12','000000010000'),
+          ('DE-7', 'Transmission Date & Time',
+           'Numeric','10','0329143022'),
+          ('DE-11','System Trace Audit Number',
+           'Numeric','6','000001'),
+          ('DE-12','Local Transaction Time',
+           'Numeric','6','143022'),
+          ('DE-13','Local Transaction Date',
+           'Numeric','4','0329'),
+          ('DE-22','POS Entry Mode',
+           'Numeric','3','051'),
+          ('DE-35','Track 2 Data',
+           'Alphanumeric','Variable','4111...=2612'),
+          ('DE-39','Response Code',
+           'Alphanumeric','2','00'),
+          ('DE-41','Card Acceptor Terminal ID',
+           'Alphanumeric','8','ATM00001'),
+          ('DE-42','Card Acceptor ID Code',
+           'Alphanumeric','15','MERCH000000001'),
+          ('DE-49','Transaction Currency Code',
+           'Numeric','3','356'),
+          ('DE-54','Additional Amounts (Balance)',
+           'Alphanumeric','Variable','000000490000')
+        ] %}
+        <tr>
+          <td class="blue">{{ de }}</td>
+          <td>{{ name }}</td>
+          <td class="gray">{{ fmt }}</td>
+          <td class="gray">{{ length }}</td>
+          <td class="yellow">{{ example }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+<script src="/static/script.js"></script>
+</body>
+</html>

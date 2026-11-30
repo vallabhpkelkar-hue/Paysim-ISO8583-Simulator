@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>PaySim — ISO 8583 ATM Simulator</title>
+  <link rel="stylesheet" href="/static/style.css"/>
+</head>
+<body>
+
+<!-- ═══════════ NAVBAR ═══════════ -->
+<nav class="navbar">
+  <div class="nav-logo">PAY<span>SIM</span></div>
+  <div class="nav-links">
+    <a href="/"          class="active">🏧 ATM Terminal</a>
+    <a href="/dashboard">📊 Dashboard</a>
+    <a href="/history">  📋 History</a>
+  </div>
+</nav>
+
+<!-- ═══════════ MAIN ═══════════ -->
+<div class="atm-wrapper">
+
+  <!-- ───── LEFT: ATM MACHINE ───── -->
+  <div class="atm-machine">
+
+    <!-- Header -->
+    <div class="atm-header">
+      <div class="atm-logo">🏧 PAYSIM ATM</div>
+      <div class="atm-subtitle">ISO 8583 Payment Simulator</div>
+    </div>
+
+    <!-- Card Preview -->
+    <div class="card-preview">
+      <div class="card-chip">💳</div>
+      <div class="card-number-display" id="cardDisplay">
+        #### &nbsp; #### &nbsp; #### &nbsp; ####
+      </div>
+      <div class="card-info-row">
+        <span class="card-label">CARD HOLDER</span>
+        <span class="card-label">EXPIRES</span>
+      </div>
+      <div class="card-info-row">
+        <span class="card-value" id="holderDisplay">— — —</span>
+        <span class="card-value">MM/YY</span>
+      </div>
+    </div>
+
+    <!-- ATM Screen -->
+    <div class="atm-screen">
+      <div class="screen-header">
+        <span class="blink-dot"></span>
+        SELECT TRANSACTION TYPE
+      </div>
+
+      <!-- Transaction Type -->
+      <div class="txn-grid">
+        <button class="txn-btn active"
+          onclick="setTxn('000000','Purchase',this)">
+          💳 Purchase
+        </button>
+        <button class="txn-btn"
+          onclick="setTxn('010000','Withdrawal',this)">
+          💵 Withdrawal
+        </button>
+        <button class="txn-btn"
+          onclick="setTxn('310000','Balance',this)">
+          💰 Balance Inquiry
+        </button>
+        <button class="txn-btn"
+          onclick="setTxn('400000','Reversal',this)">
+          🔄 Reversal
+        </button>
+      </div>
+
+      <!-- Card Number -->
+      <div class="input-group">
+        <label>DE-2 &nbsp;|&nbsp; PAN — Card Number</label>
+        <input type="text" id="cardNumber"
+          placeholder="4111 1111 1111 1111"
+          maxlength="19"
+          oninput="onCardInput(this)"/>
+        <span class="input-hint" id="cardHint"></span>
+      </div>
+
+      <!-- PIN -->
+      <div class="input-group">
+        <label>PIN &nbsp;|&nbsp; 4 Digit Secret PIN</label>
+        <input type="password" id="pin"
+          placeholder="••••" maxlength="4"/>
+      </div>
+
+      <!-- Amount -->
+      <div class="input-group" id="amountRow">
+        <label>DE-4 &nbsp;|&nbsp; Transaction Amount (₹)</label>
+        <input type="text" id="amount"
+          placeholder="1,000"
+          oninput="onAmountInput(this)"/>
+      </div>
+
+      <!-- Terminal -->
+      <div class="input-group">
+        <label>DE-41 &nbsp;|&nbsp; Terminal ID</label>
+        <select id="terminal">
+          {% for t in terminals %}
+          <option value="{{ t.terminal_id }}">
+            {{ t.terminal_id }} — {{ t.location }}
+            ({{ t.type }})
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <!-- Processing Animation -->
+    <div class="processing" id="processing">
+      <div class="dots">
+        <span></span><span></span><span></span>
+      </div>
+      <p id="procMsg">Processing...</p>
+    </div>
+
+    <!-- Result Box -->
+    <div class="result-box" id="resultBox">
+      <div class="result-icon"  id="resultIcon">✅</div>
+      <div class="result-title" id="resultTitle">APPROVED</div>
+      <div class="result-sub"   id="resultSub"></div>
+    </div>
+
+    <!-- Action Buttons -->
+    <button class="process-btn" id="processBtn"
+      onclick="processTransaction()">
+      ▶ &nbsp; PROCESS TRANSACTION
+    </button>
+    <button class="clear-btn" onclick="clearAll()">
+      ✖ &nbsp; CLEAR
+    </button>
+  </div>
+
+  <!-- ───── RIGHT: ISO 8583 PANEL ───── -->
+  <div class="iso-panel">
+
+    <!-- ISO Message Fields -->
+    <div class="panel-section">
+      <div class="panel-title">📡 ISO 8583 MESSAGE</div>
+
+      <div class="iso-row">
+        <span class="iso-key">MTI</span>
+        <span class="iso-val yellow" id="f_mti">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">DE-2 &nbsp; PAN</span>
+        <span class="iso-val"         id="f_de2">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">DE-3 &nbsp; Processing Code</span>
+        <span class="iso-val blue"    id="f_de3">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">DE-4 &nbsp; Amount</span>
+        <span class="iso-val"         id="f_de4">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">DE-7 &nbsp; Date/Time</span>
+        <span class="iso-val"         id="f_de7">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">DE-11 Trace Number</span>
+        <span class="iso-val yellow"  id="f_de11">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">DE-39 Response Code</span>
+        <span class="iso-val green"   id="f_de39">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">DE-41 Terminal ID</span>
+        <span class="iso-val"         id="f_de41">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">DE-49 Currency</span>
+        <span class="iso-val blue"    id="f_de49">356 (INR)</span>
+      </div>
+    </div>
+
+    <!-- Transaction Details -->
+    <div class="panel-section">
+      <div class="panel-title">📋 TRANSACTION DETAILS</div>
+      <div class="iso-row">
+        <span class="iso-key">Card Holder</span>
+        <span class="iso-val" id="d_holder">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">Masked Card</span>
+        <span class="iso-val" id="d_card">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">Amount</span>
+        <span class="iso-val green" id="d_amount">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">Balance After</span>
+        <span class="iso-val blue"  id="d_balance">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">Trace No</span>
+        <span class="iso-val yellow" id="d_trace">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">Terminal</span>
+        <span class="iso-val" id="d_terminal">—</span>
+      </div>
+      <div class="iso-row">
+        <span class="iso-key">Date / Time</span>
+        <span class="iso-val" id="d_date">—</span>
+      </div>
+    </div>
+
+    <!-- Recent Transactions -->
+    <div class="panel-section">
+      <div class="panel-title">🕐 RECENT TRANSACTIONS</div>
+      <div class="mini-table-wrap">
+        <table class="mini-table">
+          <thead>
+            <tr>
+              <th>Trace</th>
+              <th>Card</th>
+              <th>Amount</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="recentBody">
+            <tr>
+              <td colspan="4" class="no-data">
+                No transactions yet
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Test Cards Info -->
+    <div class="panel-section">
+      <div class="panel-title">🧪 TEST CARDS</div>
+      <div class="test-card"
+        onclick="fillCard('4111111111111111','1234')">
+        <span class="tc-type visa">VISA</span>
+        <span class="tc-num">4111 1111 1111 1111</span>
+        <span class="tc-pin">PIN: 1234</span>
+      </div>
+      <div class="test-card"
+        onclick="fillCard('5500005555555559','5678')">
+        <span class="tc-type master">MASTER</span>
+        <span class="tc-num">5500 0055 5555 5559</span>
+        <span class="tc-pin">PIN: 5678</span>
+      </div>
+      <div class="test-card"
+        onclick="fillCard('4012888888881881','9999')">
+        <span class="tc-type visa">VISA</span>
+        <span class="tc-num">4012 8888 8888 1881</span>
+        <span class="tc-pin">PIN: 9999</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="/static/script.js"></script>
+</body>
+</html>
